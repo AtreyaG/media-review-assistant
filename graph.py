@@ -19,6 +19,7 @@ from prompts import RecommendationPrompts
 
 REVIEW_KEYWORDS = ["review", "verdict", "critics", "analysis", "rating"]
 REVIEW_DOMAINS = ["ign.com", "rottentomatoes.com", "metacritic.com", "theverge.com", "polygon.com", "gamespot.com", "filmcompanion.in"]
+SUMMARY_DOMAINS = ["wikipedia.org", "imdb.com", "fandom.com", "rottentomatoes.com", "metacritic.com"]
 
 
 
@@ -35,14 +36,60 @@ class Graph:
 
     def _build_graph(self):
         graph = StateGraph(State)
+        
+        graph.add_node("search_media_step", self.search_media)
         graph.add_node("search_analyze_step", self.search_reviews)
         graph.add_node("recommend_step", self.recommendation_step)
-        graph.set_entry_point("search_analyze_step")
 
+        graph.set_entry_point("search_media_step")
+
+        graph.add_edge("search_media_step", "search_analyze_step")
         graph.add_edge("search_analyze_step", "recommend_step")
         graph.add_edge("recommend_step", END)
 
         return graph.compile()
+    
+
+    
+    async def search_media(self, state: State):
+        search_query = f"{state.title}"
+
+        headers = {
+            "X-API-KEY": os.getenv("SERPER_API_KEY"),
+            "Content-Type": "application/json"
+        }
+        payload = {"q": search_query}
+
+        response = requests.post("https://google.serper.dev/search", headers=headers, json=payload)
+        response.raise_for_status()
+        data = response.json()
+
+
+        for result in data.get("organic", []):
+            url = result.get("link", "").lower()
+            if any(domain in url for domain in SUMMARY_DOMAINS):
+                search_link = result["link"]
+                break
+
+
+        scraped = await self.crawler.scrape_review_pages(search_link)
+
+        messages = [
+            SystemMessage(content=self.prompts.SUMMARY_SYSTEM),
+            HumanMessage(content=self.prompts.summary_analysis_user(state.title, scraped))
+        ]
+
+        response = self.llm.invoke(messages)
+
+        return {"summary": response.content}
+
+        
+
+
+
+
+
+
 
 
 
@@ -53,8 +100,8 @@ class Graph:
 
 
         headers = {
-        "X-API-KEY": os.getenv("SERPER_API_KEY"),
-        "Content-Type": "application/json"
+            "X-API-KEY": os.getenv("SERPER_API_KEY"),
+            "Content-Type": "application/json"
         }
         payload = {"q": search_query}
 
@@ -75,7 +122,7 @@ class Graph:
                 if any(k in url for k in REVIEW_KEYWORDS) or any(k in snippet for k in REVIEW_KEYWORDS) or any(domain in url for domain in REVIEW_DOMAINS):
                     filtered_links.append(item.get("link"))
 
-                if len(filtered_links) >= 5:
+                if len(filtered_links) >= 6:
                     break            
 
             # Top 3 organic results

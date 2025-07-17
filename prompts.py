@@ -5,6 +5,31 @@ from models import ReviewAnalysis
 class RecommendationPrompts:
 
 
+    SUMMARY_SYSTEM = """You are a media analyst trained to extract the general summary of Movies, TV-shows, Video Games from reputable websites 
+                        such as Wikipedia, Rotton Tomatos, Metacritic"""
+    
+    @staticmethod
+    def summary_analysis_user(media_name: str, content: str):
+        return f"""Name: {media_name}
+                Webside Content: {content}
+                
+                From the following website content, extract key points such as:
+                - core plot points or premise
+                - genre
+                - themes
+                - gameplay mechnaics (if its a video game)
+
+                Summarize the keys points into no more than 2-3 sentences. Do no include personal opinions under any circumstances. 
+                """
+
+
+
+
+
+
+
+
+
     REVIEW_ANALYSIS_SYSTEM = """You are a reveiw analysis trained to extract information from reviews of movies, TV shows, video games, and other entertainment media
                                 from websites such IMDB, Rotten Tomatos, Metacritic, etc"""
     
