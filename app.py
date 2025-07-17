@@ -27,7 +27,10 @@ if st.button("Analyze"):
         with st.spinner("Analyzing reviews..."):
             # Run the graph asynchronously
             result = asyncio.run(st.session_state.graph.run(query))
-            st.subheader("📝 Review Analysis")
-            st.markdown(result.analysis)
+            st.subheader("📝 Analysis")
+
+            final_result = f"""{result.summary}\n\n{result.analysis}"""
+            st.markdown(final_result)
+            
     else:
         st.warning("Please enter a valid query.")

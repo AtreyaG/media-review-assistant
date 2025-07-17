@@ -24,5 +24,6 @@ class ReviewAnalysis(BaseModel):
 
 class State(BaseModel):
     title: str
+    summary: Optional[str] = None
     reviews: List[ReviewAnalysis] = []
     analysis: Optional[str] = None
