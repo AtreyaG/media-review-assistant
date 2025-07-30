@@ -3,6 +3,7 @@ import requests
 import os
 from dotenv import load_dotenv
 
+
 from langgraph.graph import StateGraph, END
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -11,6 +12,12 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from crawler import Crawler
 from models import ReviewAnalysis, State
 from prompts import RecommendationPrompts
+
+import redis
+import hashlib
+import json
+
+
 
 
 
@@ -24,7 +31,6 @@ SUMMARY_DOMAINS = ["wikipedia.org", "imdb.com", "fandom.com", "rottentomatoes.co
 
 
 
-
 class Graph:
 
     def __init__(self):
@@ -33,6 +39,11 @@ class Graph:
         self.llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.1)
         self.prompts = RecommendationPrompts()
         self.graph = self._build_graph()
+
+
+
+
+
 
     def _build_graph(self):
         graph = StateGraph(State)
@@ -52,6 +63,10 @@ class Graph:
 
     
     async def search_media(self, state: State):
+
+
+
+
         search_query = f"{state.title}"
 
         headers = {
@@ -81,19 +96,15 @@ class Graph:
 
         response = self.llm.invoke(messages)
 
+
+
         return {"summary": response.content}
-
-        
-
-
-
-
-
 
 
 
 
     async def search_reviews(self, state: State):
+
         search_query = f"{state.title} reviews"
         results = []
 
@@ -144,6 +155,7 @@ class Graph:
 
             analysis = self.analyze_reviews(state.title, result['content'])
             reviews.append(analysis)
+
 
         return {"reviews": reviews}
 
