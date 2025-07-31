@@ -1,4 +1,5 @@
 
+import json
 import requests
 import os
 from dotenv import load_dotenv
@@ -12,13 +13,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from crawler import Crawler
 from models import ReviewAnalysis, State
 from prompts import RecommendationPrompts
-
-import redis
-import hashlib
-import json
-
-
-
+from chroma_cache import Cache
 
 
 
@@ -39,6 +34,7 @@ class Graph:
         self.llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.1)
         self.prompts = RecommendationPrompts()
         self.graph = self._build_graph()
+        self.cache = Cache()
 
 
 
@@ -64,10 +60,16 @@ class Graph:
     
     async def search_media(self, state: State):
 
-
-
-
+        
         search_query = f"{state.title}"
+
+        cached_summary, metadata = self.cache.semantic_lookup(search_query)
+        if cached_summary:
+            print(f"[Semantic Cache HIT] Using similar match for: {state.title}")
+            return {"summary": cached_summary}
+
+
+        print(f"[Semantic Cache MISS] Fetching new data for: {state.title}")
 
         headers = {
             "X-API-KEY": os.getenv("SERPER_API_KEY"),
@@ -96,7 +98,7 @@ class Graph:
 
         response = self.llm.invoke(messages)
 
-
+        self.cache.store_review(search_query, response.content, metadata={"source": search_link})
 
         return {"summary": response.content}
 
@@ -106,8 +108,17 @@ class Graph:
     async def search_reviews(self, state: State):
 
         search_query = f"{state.title} reviews"
-        results = []
 
+
+        cached_reviews, metadata = self.cache.semantic_lookup(search_query)
+
+        if cached_reviews:
+            print(f"[Semantic Cache HIT] Reviews for '{state.title}'")
+            return {"reviews": json.loads(cached_reviews)}
+
+        print(f"[Semantic Cache MISS] Fetching new data for: {state.title}")
+
+        results = []
 
 
         headers = {
@@ -155,6 +166,9 @@ class Graph:
 
             analysis = self.analyze_reviews(state.title, result['content'])
             reviews.append(analysis)
+
+        serialized_reviews = json.dumps([r.dict() for r in reviews])
+        self.cache.store_review(search_query, serialized_reviews, metadata={"source": "serper"})
 
 
         return {"reviews": reviews}
