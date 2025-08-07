@@ -1,4 +1,5 @@
 
+
 import requests
 import os
 from dotenv import load_dotenv
@@ -12,13 +13,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from crawler import Crawler
 from models import ReviewAnalysis, State
 from prompts import RecommendationPrompts
-
-import redis
-import hashlib
-import json
-
-
-
+from chroma_cache import Cache
 
 
 
@@ -39,6 +34,7 @@ class Graph:
         self.llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.1)
         self.prompts = RecommendationPrompts()
         self.graph = self._build_graph()
+        self.cache = Cache()
 
 
 
@@ -47,13 +43,22 @@ class Graph:
 
     def _build_graph(self):
         graph = StateGraph(State)
-        
+
+        graph.add_node("check_cache_step", self.search_cache)
+        graph.add_node("router", self.router)
         graph.add_node("search_media_step", self.search_media)
         graph.add_node("search_analyze_step", self.search_reviews)
         graph.add_node("recommend_step", self.recommendation_step)
+     
 
-        graph.set_entry_point("search_media_step")
+        graph.set_entry_point("check_cache_step")
+        graph.add_edge("check_cache_step", "router")
 
+        graph.add_conditional_edges(
+            "router",
+            lambda state: state.next,
+            path_map={"cache_hit": END, "cache_miss" : "search_media_step"}
+        )
         graph.add_edge("search_media_step", "search_analyze_step")
         graph.add_edge("search_analyze_step", "recommend_step")
         graph.add_edge("recommend_step", END)
@@ -61,12 +66,32 @@ class Graph:
         return graph.compile()
     
 
+    def search_cache(self, state: State):
+
+        cached_summary = self.cache.semantic_lookup(state.title)
+
+        if cached_summary:
+            print(f"[Semantic Cache HIT] Summary and Analysis for '{state.title}'" )    
+            stored_summary = cached_summary[0]['summary']
+            stored_analysis = cached_summary[0]['analysis']
+
+            return {"summary": stored_summary, "analysis": stored_analysis}
+        
+        print(f"[Semantic Cache MISS] Summary for '{state.title}'")     
+
+        return {}
+    
+    
+    def router(self, state: State):
+        if state.summary and state.analysis:
+            return {"next": "cache_hit"}
+        
+        return {"next": "cache_miss"}
+
     
     async def search_media(self, state: State):
 
-
-
-
+        
         search_query = f"{state.title}"
 
         headers = {
@@ -96,8 +121,6 @@ class Graph:
 
         response = self.llm.invoke(messages)
 
-
-
         return {"summary": response.content}
 
 
@@ -107,7 +130,6 @@ class Graph:
 
         search_query = f"{state.title} reviews"
         results = []
-
 
 
         headers = {
@@ -156,7 +178,6 @@ class Graph:
             analysis = self.analyze_reviews(state.title, result['content'])
             reviews.append(analysis)
 
-
         return {"reviews": reviews}
 
 
@@ -193,6 +214,7 @@ class Graph:
     def recommendation_step(self, state: State):
 
         title = state.title
+        summary = state.summary
         reviews = state.reviews
 
         messages = [
@@ -201,6 +223,8 @@ class Graph:
         ]
 
         response = self.llm.invoke(messages)
+
+        self.cache.store_review(title=title, summary=summary, analysis=response.content)
 
         return {"analysis": response.content}
     
