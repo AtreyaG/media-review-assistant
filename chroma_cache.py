@@ -1,7 +1,6 @@
+import hashlib
 import os
-
 import chromadb
-
 from chromadb.utils.embedding_functions import OpenAIEmbeddingFunction
 
 
@@ -11,7 +10,7 @@ class Cache:
     def __init__(self):
 
 
-        self.chroma_client = chromadb.PersistentClient(path="./chroma_cache")
+        self.chroma_client = chromadb.PersistentClient(path="./semantic_cache")
 
         self.embedding_func = OpenAIEmbeddingFunction(api_key=os.getenv("OPENAI_API_KEY"))
         self.review_collection = self.chroma_client.get_or_create_collection(
@@ -24,18 +23,21 @@ class Cache:
         results = self.review_collection.query(
             query_texts=[title],
             n_results=1,
-            include=["documents", "metadatas", "distances"]
         )
-        docs = results.get("documents", [])
+        cache_results = results.get("metadatas", [])
         dists = results.get("distances", [])
 
-        if docs and dists and dists[0] and dists[0][0] < (1 - 0.90):
-            return docs[0], results["metadatas"][0]
-        return None, None
+        if cache_results and dists and dists[0] and dists[0][0] < (1 - 0.90):
+            return cache_results[0]
+        else:
+            return None
+    
 
-    def store_review(self, title: str, summary: str, metadata: dict):
+    def store_review(self, title: str, summary: str, analysis: str):
+        uid = str(hash(title))
+
         self.review_collection.add(
-            documents=[summary],
-            ids=[title],
-            metadatas=[metadata]
+            documents=[title],
+            metadatas=[{"summary": summary, "analysis": analysis}],
+            ids=[uid]
         )
