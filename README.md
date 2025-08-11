@@ -26,3 +26,12 @@ It aggregates critic opinions, summarizes pros and cons, and provides nuanced re
 2. **Install dependencies**
     ```bash
     pip install -r requirements.txt
+
+3. **Setup environment varibales in a .env file**
+    ```ini
+    OPENAI_API_KEY=your_openai_api_key
+    SERPER_API_KEY=your_serper_api_key
+    
+4. **Run the application**
+    ```bash
+    streamlit run app.py
