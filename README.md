@@ -1,5 +1,5 @@
 ## Overview
-The **Media Review Recommendation System** is an AI-powered tool that searches, crawls, and analyzes online reviews of movies, video games, and books.  
+**ReviewAI** is an AI-powered tool that searches, crawls, and analyzes online reviews of movies, video games, and books.  
 It aggregates critic opinions, summarizes pros and cons, and provides nuanced recommendations tailored to what the user may be looking for — without giving a simple "yes" or "no" answer.
 
 ## Features
